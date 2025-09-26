@@ -1,0 +1,240 @@
+openapi: 3.0.3
+info:
+  title: GitHub Analytics ETL Pipeline API
+  description: API contracts for GitHub repository metrics extraction and analysis
+  version: 1.0.0
+  contact:
+    name: GitHub Analytics Team
+    email: analytics@example.com
+
+servers:
+  - url: https://api.github.com
+    description: GitHub API Server
+
+paths:
+  /repos/{owner}/{repo}:
+    get:
+      summary: Get repository information
+      description: Retrieve basic repository information including stargazers and forks count
+      operationId: getRepository
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Repository owner (username or organization)
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Repository name
+      responses:
+        '200':
+          description: Repository information retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Repository'
+        '404':
+          description: Repository not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Repository access forbidden (private or rate limited)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /repos/{owner}/{repo}/pulls:
+    get:
+      summary: Get pull requests
+      description: Retrieve pull requests for a repository
+      operationId: getPullRequests
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Repository owner
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Repository name
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum: [open, closed, all]
+            default: all
+          description: State of pull requests to retrieve
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+          description: Number of results per page
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Page number
+      responses:
+        '200':
+          description: Pull requests retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PullRequest'
+        '404':
+          description: Repository not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Access forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Repository:
+      type: object
+      required:
+        - id
+        - name
+        - full_name
+        - owner
+        - html_url
+        - stargazers_count
+        - forks_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          description: Unique repository identifier
+        name:
+          type: string
+          description: Repository name
+        full_name:
+          type: string
+          description: Full repository name (owner/name)
+        owner:
+          $ref: '#/components/schemas/User'
+        html_url:
+          type: string
+          format: uri
+          description: Repository URL
+        stargazers_count:
+          type: integer
+          minimum: 0
+          description: Number of stargazers
+        forks_count:
+          type: integer
+          minimum: 0
+          description: Number of forks
+        created_at:
+          type: string
+          format: date-time
+          description: Repository creation date
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update date
+
+    User:
+      type: object
+      required:
+        - login
+        - id
+      properties:
+        id:
+          type: integer
+          description: User ID
+        login:
+          type: string
+          description: Username
+        html_url:
+          type: string
+          format: uri
+          description: User profile URL
+
+    PullRequest:
+      type: object
+      required:
+        - id
+        - number
+        - state
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          description: Pull request ID
+        number:
+          type: integer
+          description: Pull request number
+        state:
+          type: string
+          enum: [open, closed]
+          description: Pull request state
+        created_at:
+          type: string
+          format: date-time
+          description: Creation date
+        updated_at:
+          type: string
+          format: date-time
+          description: Last update date
+        closed_at:
+          type: string
+          format: date-time
+          description: Close date (if closed)
+
+    Error:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Error message
+        documentation_url:
+          type: string
+          format: uri
+          description: Link to documentation
+
+    RateLimit:
+      type: object
+      required:
+        - limit
+        - remaining
+        - reset
+      properties:
+        limit:
+          type: integer
+          description: Rate limit per hour
+        remaining:
+          type: integer
+          description: Remaining requests in current window
+        reset:
+          type: integer
+          format: int64
+          description: Unix timestamp when rate limit resets

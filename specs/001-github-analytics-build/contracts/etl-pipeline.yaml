@@ -1,0 +1,441 @@
+openapi: 3.0.3
+info:
+  title: GitHub Analytics ETL Pipeline
+  description: Internal API contracts for the ETL pipeline operations
+  version: 1.0.0
+
+paths:
+  /extract:
+    post:
+      summary: Extract repository metrics
+      description: Extract metrics from GitHub repositories
+      operationId: extractMetrics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtractRequest'
+      responses:
+        '200':
+          description: Metrics extracted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtractResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /transform:
+    post:
+      summary: Transform metrics to growth rates
+      description: Calculate daily and weekly growth rates from raw metrics
+      operationId: transformMetrics
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransformRequest'
+      responses:
+        '200':
+          description: Growth rates calculated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransformResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /load:
+    post:
+      summary: Load data to storage
+      description: Store metrics and growth rates in database
+      operationId: loadData
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoadRequest'
+      responses:
+        '200':
+          description: Data loaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /batch-run:
+    post:
+      summary: Execute complete ETL batch
+      description: Run the complete ETL pipeline for a list of repositories
+      operationId: executeBatch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchRequest'
+      responses:
+        '200':
+          description: Batch executed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    ExtractRequest:
+      type: object
+      required:
+        - repositories
+        - date
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: '#/components/schemas/RepositoryInfo'
+        date:
+          type: string
+          format: date
+          description: Date for which to extract metrics
+        github_token:
+          type: string
+          description: GitHub API token for authentication
+
+    ExtractResponse:
+      type: object
+      required:
+        - metrics
+        - errors
+      properties:
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Metric'
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExtractionError'
+
+    TransformRequest:
+      type: object
+      required:
+        - metrics
+        - period_types
+      properties:
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Metric'
+        period_types:
+          type: array
+          items:
+            type: string
+            enum: [daily, weekly]
+          description: Types of growth rates to calculate
+
+    TransformResponse:
+      type: object
+      required:
+        - growth_rates
+      properties:
+        growth_rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrowthRate'
+
+    LoadRequest:
+      type: object
+      required:
+        - metrics
+        - growth_rates
+      properties:
+        metrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Metric'
+        growth_rates:
+          type: array
+          items:
+            $ref: '#/components/schemas/GrowthRate'
+        batch_run_id:
+          type: integer
+          description: ID of the batch run
+
+    LoadResponse:
+      type: object
+      required:
+        - success
+        - records_processed
+      properties:
+        success:
+          type: boolean
+          description: Whether all data was loaded successfully
+        records_processed:
+          type: integer
+          description: Number of records processed
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoadError'
+
+    BatchRequest:
+      type: object
+      required:
+        - repository_list
+        - start_date
+        - end_date
+      properties:
+        repository_list:
+          type: string
+          description: Name of repository list to process
+        start_date:
+          type: string
+          format: date
+          description: Start date for data extraction
+        end_date:
+          type: string
+          format: date
+          description: End date for data extraction
+        github_token:
+          type: string
+          description: GitHub API token
+        configuration:
+          $ref: '#/components/schemas/Configuration'
+
+    BatchResponse:
+      type: object
+      required:
+        - batch_run_id
+        - status
+        - repositories_processed
+        - repositories_failed
+      properties:
+        batch_run_id:
+          type: integer
+          description: ID of the batch run
+        status:
+          type: string
+          enum: [completed, failed, partial]
+          description: Overall batch status
+        repositories_processed:
+          type: integer
+          description: Number of repositories processed successfully
+        repositories_failed:
+          type: integer
+          description: Number of repositories that failed
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/BatchError'
+        started_at:
+          type: string
+          format: date-time
+          description: When batch started
+        completed_at:
+          type: string
+          format: date-time
+          description: When batch completed
+
+    RepositoryInfo:
+      type: object
+      required:
+        - owner
+        - name
+      properties:
+        owner:
+          type: string
+          description: Repository owner
+        name:
+          type: string
+          description: Repository name
+        full_name:
+          type: string
+          description: Full repository name (owner/name)
+
+    Metric:
+      type: object
+      required:
+        - repository_id
+        - metric_type
+        - date
+        - value
+      properties:
+        repository_id:
+          type: integer
+          description: Repository identifier
+        metric_type:
+          type: string
+          enum: [stargazers, forks, pull_requests]
+          description: Type of metric
+        date:
+          type: string
+          format: date
+          description: Date of measurement
+        value:
+          type: integer
+          minimum: 0
+          description: Metric value
+
+    GrowthRate:
+      type: object
+      required:
+        - repository_id
+        - metric_type
+        - period_type
+        - date
+        - current_value
+      properties:
+        repository_id:
+          type: integer
+          description: Repository identifier
+        metric_type:
+          type: string
+          enum: [stargazers, forks, pull_requests]
+          description: Type of metric
+        period_type:
+          type: string
+          enum: [daily, weekly]
+          description: Period for growth calculation
+        date:
+          type: string
+          format: date
+          description: Date of calculation
+        growth_rate:
+          type: number
+          format: decimal
+          description: Growth rate percentage (can be null for first period)
+        previous_value:
+          type: integer
+          description: Previous period value
+        current_value:
+          type: integer
+          description: Current period value
+
+    Configuration:
+      type: object
+      properties:
+        batch_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+          description: Number of repositories to process in each batch
+        rate_limit_delay:
+          type: integer
+          minimum: 1
+          default: 1
+          description: Delay between API calls in seconds
+        retry_attempts:
+          type: integer
+          minimum: 0
+          maximum: 5
+          default: 3
+          description: Number of retry attempts for failed requests
+        output_format:
+          type: string
+          enum: [csv, json, parquet]
+          default: csv
+          description: Output format for results
+
+    ExtractionError:
+      type: object
+      required:
+        - repository
+        - error_type
+        - message
+      properties:
+        repository:
+          type: string
+          description: Repository that failed
+        error_type:
+          type: string
+          enum: [not_found, rate_limited, access_denied, api_error, network_error]
+          description: Type of error
+        message:
+          type: string
+          description: Error message
+        timestamp:
+          type: string
+          format: date-time
+          description: When error occurred
+
+    LoadError:
+      type: object
+      required:
+        - record_type
+        - record_id
+        - message
+      properties:
+        record_type:
+          type: string
+          enum: [metric, growth_rate]
+          description: Type of record that failed to load
+        record_id:
+          type: string
+          description: Identifier of the failed record
+        message:
+          type: string
+          description: Error message
+
+    BatchError:
+      type: object
+      required:
+        - repository
+        - stage
+        - message
+      properties:
+        repository:
+          type: string
+          description: Repository that failed
+        stage:
+          type: string
+          enum: [extract, transform, load]
+          description: ETL stage where error occurred
+        message:
+          type: string
+          description: Error message
+
+    Error:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Error message
+        code:
+          type: string
+          description: Error code
+        details:
+          type: object
+          description: Additional error details
